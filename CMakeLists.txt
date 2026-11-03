@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RunPwsh VERSION 4.0.1 LANGUAGES OBJCXX CXX)
+project(RunPwsh VERSION 4.0.2 LANGUAGES OBJCXX CXX)
 
 # -----------------------------------------------------------------------------
 # Nextpad++ "RunPwsh" plugin
@@ -65,8 +65,9 @@ set(RUNPWSH_HDRS
 # out to `swift build` for, then link the resulting dylib into RunPwsh.dylib
 # like any other pre-built library.
 #
-# Requires the Swift toolchain (ships with Xcode/Command Line Tools) and
-# network access the first time (SwiftPM fetches the SwiftTerm dependency).
+# Requires the Swift toolchain (ships with Xcode/Command Line Tools). SwiftTerm
+# is vendored in vendor/SwiftTerm and referenced as a local SwiftPM path
+# package, so the build needs no network access.
 find_program(SWIFT_EXECUTABLE swift REQUIRED)
 find_program(LIPO_EXECUTABLE lipo REQUIRED)
 
@@ -113,10 +114,11 @@ add_custom_target(RunPwshTerminalBridge_swiftbuild
     VERBATIM
 )
 
-# MODULE, not SHARED: this is a plugin bundle loaded via dlopen(), never
-# linked against directly, and must not carry an install_name/versioned
-# dylib path the way a real shared library would.
-add_library(RunPwsh MODULE ${RUNPWSH_SRCS} ${RUNPWSH_HDRS})
+# SHARED (like Finder): a MODULE/bundle link has no LC_ID_DYLIB, so
+# -current_version would be dropped and the version could not be baked into
+# the Mach-O header (Plugins Admin reads it). The plugin is still only
+# dlopen()'d by the host.
+add_library(RunPwsh SHARED ${RUNPWSH_SRCS} ${RUNPWSH_HDRS})
 add_dependencies(RunPwsh RunPwshTerminalBridge_swiftbuild)
 
 set_target_properties(RunPwsh PROPERTIES
@@ -148,7 +150,7 @@ target_link_libraries(RunPwsh PRIVATE
 # library at runtime). @loader_path makes it look next to itself, where
 # install_plugin below copies libRunPwshTerminalBridge.dylib to.
 set_target_properties(RunPwsh PROPERTIES
-    LINK_FLAGS "-Wl,-undefined,dynamic_lookup -Wl,-rpath,@loader_path"
+    LINK_FLAGS "-Wl,-undefined,dynamic_lookup -Wl,-rpath,@loader_path -Wl,-current_version,${PROJECT_VERSION}"
 )
 
 # -----------------------------------------------------------------------------

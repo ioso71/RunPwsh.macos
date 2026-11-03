@@ -7,6 +7,16 @@ Version scheme: `XX.Y.ZZ` (Major.Minor.Patch)
 - **Y** (Minor): medium updates / new features
 - **XX** (Major): large breaking changes
 
+## [4.0.2] — 2026-11-03
+
+### Changed
+- Plugin target is now `SHARED` instead of `MODULE` so the Mach-O `current_version` (`LC_ID_DYLIB`) is actually written.
+- Build is now fully offline: SwiftTerm 1.2.0 is vendored in `vendor/SwiftTerm/`
+  (unmodified sources, MIT) instead of being fetched by SwiftPM.
+- The plugin version is baked into the dylib (`-Wl,-current_version`).
+- Added `SECURITY.md` documenting network access, what the plugin executes
+  and what it stores.
+
 ## [4.0.1] — 2026-10-05
 
 ### Fixed

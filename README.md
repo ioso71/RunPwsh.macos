@@ -1,6 +1,6 @@
 # RunPwsh — Nextpad++ macOS Plugin
 
-**Version:** 4.0.1 — see [CHANGELOG.md](CHANGELOG.md) for the version history.
+**Version:** 4.0.2 — see [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 A PowerShell-ISE-like panel for Nextpad++ (macOS): run the current script or
 just the current selection against a **single persistent `pwsh` session**
@@ -25,7 +25,9 @@ The plugin itself (Cocoa/AppKit, Foundation) has no third-party
 dependencies. Since v2.0.0 it also embeds a small Swift bridge
 (`swift/RunPwshTerminalBridge/`, its own SwiftPM package) around
 [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal
-widget itself — see "Building" below for what that means for the build.
+widget itself. SwiftTerm 1.2.0 is vendored in `vendor/SwiftTerm/`, so the
+build needs no network access (see "Building" below). Security-relevant
+behavior is documented in [SECURITY.md](SECURITY.md).
 Beyond that, it shells out to `pwsh`, `/usr/bin/open`, and (only when the
 user explicitly clicks "Install via Homebrew") `brew` — none of these are
 build-time dependencies, just runtime executables the plugin looks for and,
@@ -52,6 +54,8 @@ RunPwsh.macos/
 │   └── panel-bottom.png         Screenshot used in this README
 ├── tests/
 │   └── RunPwshSessionTests.mm   Unit tests for the session state machine
+├── SECURITY.md                  Network hosts, executed programs, stored data
+├── vendor/SwiftTerm/            Vendored SwiftTerm 1.2.0 (unmodified, MIT)
 ├── THIRD-PARTY-NOTICES.md       License of the bundled SwiftTerm library
 ├── vendor/
 │   ├── NppPluginInterfaceMac.h  Unmodified copy of the plugin ABI from the host repo
@@ -87,10 +91,10 @@ independently of that, but has to be loaded by a running Nextpad++ instance
 at runtime.
 
 Also requires the **Swift toolchain** (ships with Xcode / the Command Line
-Tools — `swift build` must be on PATH) and, the *first* time only, **network
-access**: `cmake --build` shells out to `swift build` for the
-`swift/RunPwshTerminalBridge/` SwiftPM package, which fetches
-[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) as a dependency.
+Tools — `swift build` must be on PATH). **No network access is needed**:
+`cmake --build` shells out to `swift build` for the
+`swift/RunPwshTerminalBridge/` SwiftPM package, which uses the vendored copy of
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) in `vendor/SwiftTerm/`.
 
 ```sh
 git clone https://github.com/ioso71/RunPwsh.macos.git
@@ -110,8 +114,8 @@ itself via an `@loader_path` rpath. Restart Nextpad++ to load it.
 
 **Universal Swift bridge:** `swift build` without `--arch` only builds the
 host's architecture, so the CMake target builds the bridge for arm64 and
-x86_64 separately and combines them with `lipo`. The SwiftTerm version is
-pinned exactly in `Package.swift`; the bridge's `@objc` surface
+x86_64 separately and combines them with `lipo`. SwiftTerm 1.2.0 is
+vendored in `vendor/SwiftTerm/` and referenced from `Package.swift`; the bridge's `@objc` surface
 (start/feed/typeText/interrupt/killSession/onProcessExited) is what
 `RunPwshPanelView.mm` relies on.
 

@@ -10,7 +10,7 @@
 // resulting dynamic library — see the "Swift terminal bridge" section in
 // ../../CMakeLists.txt.
 //
-// IMPORTANT: this file pins an exact SwiftTerm version. The call sites in
+// IMPORTANT: this file uses the vendored SwiftTerm 1.2.0. The call sites in
 // RunPwshTerminalBridge.swift were checked against the real 1.2.0 source
 // (v2.0.1); if the pin is ever bumped, re-check them against the new source.
 import PackageDescription
@@ -27,12 +27,11 @@ let package = Package(
         .library(name: "RunPwshTerminalBridge", type: .dynamic, targets: ["RunPwshTerminalBridge"]),
     ],
     dependencies: [
-        // Pinned to a specific tag rather than a branch/range so a future
-        // SwiftTerm release can't silently change the API surface this
-        // bridge depends on. Bump deliberately (and re-check
-        // RunPwshTerminalBridge.swift against the new source) if ever
-        // updated — do not just widen this to `from:`.
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.2.0"),
+        // SwiftTerm 1.2.0, vendored in vendor/SwiftTerm (see VENDORED.md
+        // there) so the build needs no network access. If the vendored copy
+        // is ever updated, re-check RunPwshTerminalBridge.swift against the
+        // new source.
+        .package(path: "../../vendor/SwiftTerm"),
     ],
     targets: [
         .target(
