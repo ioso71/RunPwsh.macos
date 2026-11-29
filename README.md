@@ -1,87 +1,36 @@
-# RunPwsh — Nextpad++ macOS Plugin
+# RunPwsh for Nextpad++
 
-**Version:** 4.0.2 — see [CHANGELOG.md](CHANGELOG.md) for the version history.
+[![License: MIT](https://img.shields.io/github/license/ioso71/RunPwsh.macos?style=flat-square)](https://github.com/ioso71/RunPwsh.macos/blob/main/LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/ioso71/RunPwsh.macos?style=flat-square)](https://github.com/ioso71/RunPwsh.macos/releases)
+![macOS 12+](https://img.shields.io/badge/macOS-12%2B-000000?style=flat-square&logo=apple&logoColor=white)
+![Nextpad++ plugin](https://img.shields.io/badge/Nextpad%2B%2B-Plugin-2d6cdf?style=flat-square)
+[![PowerShell 7](https://img.shields.io/badge/PowerShell-7-5391FE?style=flat-square&logo=powershell&logoColor=white)](https://github.com/PowerShell/PowerShell)
+[![Stars](https://img.shields.io/github/stars/ioso71/RunPwsh.macos?style=flat-square)](https://github.com/ioso71/RunPwsh.macos/stargazers)
 
-A PowerShell-ISE-like panel for Nextpad++ (macOS): run the current script or
-just the current selection against a **single persistent `pwsh` session**
-(variables and functions survive across runs, exactly like the real ISE) in
-a **real embedded terminal** — type directly into it, arrow-key history and
-tab-completion work, masked credential prompts stay hidden, exactly like a
-real terminal window — interrupt a running command without losing the
-session, restart it when you actually want a clean slate, and — if PowerShell
-isn't installed yet — install it with one click via Homebrew. The behavior
-follows the PowerShell terminal of Visual Studio Code's PowerShell extension. Built on the
-same native Nextpad++ plugin
-API for macOS (`NppPluginInterfaceMac.h`, see `vendor/README.md`) as the
-[Finder plugin](https://github.com/ioso71/Finder.macos), and follows several of
-its established conventions directly (panel docking, SF-Symbol panel
-buttons, German/English localization).
+A PowerShell-ISE-like panel for Nextpad++ on macOS. Run the current script or just the selection in one persistent `pwsh` session, inside a real embedded terminal.
 
 ![RunPwsh docked at the bottom of Nextpad++](docs/panel-bottom.png)
 
-## Dependencies
+## Features
 
-The plugin itself (Cocoa/AppKit, Foundation) has no third-party
-dependencies. Since v2.0.0 it also embeds a small Swift bridge
-(`swift/RunPwshTerminalBridge/`, its own SwiftPM package) around
-[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal
-widget itself. SwiftTerm 1.2.0 is vendored in `vendor/SwiftTerm/`, so the
-build needs no network access (see "Building" below). Security-relevant
-behavior is documented in [SECURITY.md](SECURITY.md).
-Beyond that, it shells out to `pwsh`, `/usr/bin/open`, and (only when the
-user explicitly clicks "Install via Homebrew") `brew` — none of these are
-build-time dependencies, just runtime executables the plugin looks for and,
-in the `pwsh` case, offers to install.
+- One persistent session: variables and functions survive between runs, like in the ISE
+- A real terminal: type directly, arrow-key history, tab completion, masked credential prompts
+- Interrupt a running command without losing the session, restart when you want a clean slate
+- PowerShell not installed? Install it with one click via Homebrew
+- Behaves like the PowerShell terminal of the PowerShell extension for Visual Studio Code
+- Built on the same native Nextpad++ plugin API for macOS as the [Finder plugin](https://github.com/ioso71/Finder.macos), with the same conventions (panel docking, SF-Symbol panel buttons, German/English localization)
 
 ## Requirements
 
-macOS 12.0 or later (universal binary, arm64 + x86_64). Building needs Xcode
-or the Command Line Tools (Objective-C++ and the Swift toolchain) and CMake.
-It cannot be compiled on Linux. At runtime you need PowerShell (`pwsh`); the
-plugin offers to install it via Homebrew if it is missing.
+- macOS 12 or later (universal binary, arm64 and x86_64)
+- PowerShell 7 (`pwsh`), the plugin offers to install it via Homebrew if it is missing
+- To build: a Mac with Xcode or the Command Line Tools (Objective-C++ and the Swift toolchain), plus CMake. It cannot be built on Linux. SwiftTerm is vendored, no network needed
 
-## Structure
+## Install
 
-```
-RunPwsh.macos/
-├── CMakeLists.txt              Build configuration (produces RunPwsh.dylib;
-│                                also shells out to `swift build` for
-│                                swift/RunPwshTerminalBridge/ and links it in)
-├── resources/
-│   ├── toolbar.png              Main toolbar/menu-band icon (light mode)
-│   └── toolbar_dark.png         Main toolbar/menu-band icon (dark mode)
-├── docs/
-│   └── panel-bottom.png         Screenshot used in this README
-├── tests/
-│   └── RunPwshSessionTests.mm   Unit tests for the session state machine
-├── SECURITY.md                  Network hosts, executed programs, stored data
-├── vendor/SwiftTerm/            Vendored SwiftTerm 1.2.0 (unmodified, MIT)
-├── THIRD-PARTY-NOTICES.md       License of the bundled SwiftTerm library
-├── vendor/
-│   ├── NppPluginInterfaceMac.h  Unmodified copy of the plugin ABI from the host repo
-│   └── README.md                Provenance/sync note for the vendored file
-├── swift/
-│   └── RunPwshTerminalBridge/   SwiftPM package: @objc wrapper around
-│                                SwiftTerm's LocalProcessTerminalView (the
-│                                actual terminal widget embedded in the panel)
-└── src/
-    ├── RunPwshPlugin.mm         Mandatory exports (setInfo/getName/getFuncsArray/
-    │                            beNotified/messageProc), panel registration,
-    │                            menu commands, auto-save-before-run, selection
-    │                            text retrieval via Scintilla SCI_GETSELTEXT,
-    │                            lazy persistent-session startup
-    ├── RunPwshPanelView.h/.mm   Toolbar (Run Script / Run Selection / Stop /
-    │                            Restart Session),
-    │                            install-via-Homebrew banner, embedded
-    │                            terminal (RunPwshTerminalBridge)
-    ├── RunPwshPreferences.h/.mm Remembers whether the panel was open (JSON file)
-    ├── RunPwshSession.h/.mm     Session state machine (Idle → Starting → Ready
-    │                            ⇄ Running → Ended); "ready" = pwsh printed a prompt
-    ├── RunPwshEngine.h/.mm      pwsh/brew discovery,
-    │                            Homebrew install (non-interactive NSTask)
-    └── RunPwshLocalization.h/.mm  DE/EN localization (same pattern as the
-                                    Finder plugin's FinderLocalization)
-```
+See [Building (on a Mac)](#building-on-a-mac) below.
+
+Changes: [CHANGELOG](CHANGELOG.md) · Security: [SECURITY](SECURITY.md) · MIT license: [LICENSE](LICENSE) · More projects: [wendelken.net/projekte](https://wendelken.net/projekte/)
 
 ## Building (on a Mac)
 
@@ -184,6 +133,63 @@ move it. Its own toolbar has four buttons, from left to right:
 Next to the buttons the panel shows the `pwsh` binary in use. The plugin's
 main-toolbar icon (`resources/toolbar.png`, with a dark-mode variant) toggles
 the panel.
+
+## Dependencies
+
+The plugin itself (Cocoa/AppKit, Foundation) has no third-party
+dependencies. Since v2.0.0 it also embeds a small Swift bridge
+(`swift/RunPwshTerminalBridge/`, its own SwiftPM package) around
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal
+widget itself. SwiftTerm 1.2.0 is vendored in `vendor/SwiftTerm/`, so the
+build needs no network access (see "Building" below). Security-relevant
+behavior is documented in [SECURITY.md](SECURITY.md).
+Beyond that, it shells out to `pwsh`, `/usr/bin/open`, and (only when the
+user explicitly clicks "Install via Homebrew") `brew` — none of these are
+build-time dependencies, just runtime executables the plugin looks for and,
+in the `pwsh` case, offers to install.
+
+## Structure
+
+```
+RunPwsh.macos/
+├── CMakeLists.txt              Build configuration (produces RunPwsh.dylib;
+│                                also shells out to `swift build` for
+│                                swift/RunPwshTerminalBridge/ and links it in)
+├── resources/
+│   ├── toolbar.png              Main toolbar/menu-band icon (light mode)
+│   └── toolbar_dark.png         Main toolbar/menu-band icon (dark mode)
+├── docs/
+│   └── panel-bottom.png         Screenshot used in this README
+├── tests/
+│   └── RunPwshSessionTests.mm   Unit tests for the session state machine
+├── SECURITY.md                  Network hosts, executed programs, stored data
+├── vendor/SwiftTerm/            Vendored SwiftTerm 1.2.0 (unmodified, MIT)
+├── THIRD-PARTY-NOTICES.md       License of the bundled SwiftTerm library
+├── vendor/
+│   ├── NppPluginInterfaceMac.h  Unmodified copy of the plugin ABI from the host repo
+│   └── README.md                Provenance/sync note for the vendored file
+├── swift/
+│   └── RunPwshTerminalBridge/   SwiftPM package: @objc wrapper around
+│                                SwiftTerm's LocalProcessTerminalView (the
+│                                actual terminal widget embedded in the panel)
+└── src/
+    ├── RunPwshPlugin.mm         Mandatory exports (setInfo/getName/getFuncsArray/
+    │                            beNotified/messageProc), panel registration,
+    │                            menu commands, auto-save-before-run, selection
+    │                            text retrieval via Scintilla SCI_GETSELTEXT,
+    │                            lazy persistent-session startup
+    ├── RunPwshPanelView.h/.mm   Toolbar (Run Script / Run Selection / Stop /
+    │                            Restart Session),
+    │                            install-via-Homebrew banner, embedded
+    │                            terminal (RunPwshTerminalBridge)
+    ├── RunPwshPreferences.h/.mm Remembers whether the panel was open (JSON file)
+    ├── RunPwshSession.h/.mm     Session state machine (Idle → Starting → Ready
+    │                            ⇄ Running → Ended); "ready" = pwsh printed a prompt
+    ├── RunPwshEngine.h/.mm      pwsh/brew discovery,
+    │                            Homebrew install (non-interactive NSTask)
+    └── RunPwshLocalization.h/.mm  DE/EN localization (same pattern as the
+                                    Finder plugin's FinderLocalization)
+```
 
 ## Running the unit tests
 
