@@ -7,6 +7,18 @@ Version scheme: `XX.Y.ZZ` (Major.Minor.Patch)
 - **Y** (Minor): medium updates / new features
 - **XX** (Major): large breaking changes
 
+## [4.0.3] — 2026-12-11
+
+### Fixed
+- Hiding the panel via "Toggle RunPwsh Panel" recorded the panel as still
+  visible (it then wrongly reopened at the next launch) and the next toggle
+  needed two clicks to show the panel again: the host's hide path invokes
+  `-panelWillClose`, whose delegate already updates `_panelVisible`, and
+  `togglePanel`'s unconditional `_panelVisible = !_panelVisible` afterwards
+  flipped it right back. The toggle now computes the target state up front
+  and assigns it instead of flipping. The panel's close (X) button was
+  never affected. (Found during the Nextpad++ plugin-catalog intake review.)
+
 ## [4.0.2] — 2026-11-03
 
 ### Changed
