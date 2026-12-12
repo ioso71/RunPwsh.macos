@@ -19,7 +19,7 @@
  *   - Feature / medium change → minor (Y):   1.0.10 → 1.1.0
  *   - Breaking change         → major (XX):  1.9.0 → 2.0.0
  * ───────────────────────────────────────────────────────────────────────── */
-#define RUNPWSH_PLUGIN_VERSION "4.0.2"
+#define RUNPWSH_PLUGIN_VERSION "4.0.3"
 
 #import <Cocoa/Cocoa.h>
 #include <string.h>
@@ -262,15 +262,25 @@ static NSMenuItem *FindMenuItemWithTag(NSMenu *menu, NSInteger tag) {
     [self ensurePanelCreated];
     if (!_panelHandle) return;
 
-    if (_panelVisible) {
-        nppData._sendMessage(nppData._nppHandle, NPPM_DMM_HIDEPANEL, _panelHandle, 0);
-    } else {
+    // Decide the target state BEFORE sending the DMM message and assign it
+    // afterwards — never flip. NPPM_DMM_HIDEPANEL makes the host call this
+    // panel's -panelWillClose, whose delegate path already sets
+    // _panelVisible = NO and persists it; a post-hoc `_panelVisible =
+    // !_panelVisible` then flipped that NO back to YES, so a menu-toggle
+    // hide was recorded as "visible" (panel wrongly reopened on next
+    // launch) and the next toggle needed two clicks to show the panel
+    // again. The X-button path (host-initiated hide, no toggle running)
+    // was never affected.
+    BOOL show = !_panelVisible;
+    if (show) {
         nppData._sendMessage(nppData._nppHandle, NPPM_DMM_SHOWPANEL, _panelHandle, 0);
         [self startSessionIfNeeded];
         [_panelView focusTerminal];
+    } else {
+        nppData._sendMessage(nppData._nppHandle, NPPM_DMM_HIDEPANEL, _panelHandle, 0);
     }
-    _panelVisible = !_panelVisible;
-    [self rememberPanelVisible:_panelVisible];
+    _panelVisible = show;
+    [self rememberPanelVisible:show];
 }
 
 /// Persists the panel state right away (not only at quit), so a crash or a

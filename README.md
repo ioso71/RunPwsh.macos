@@ -7,6 +7,8 @@
 [![PowerShell 7](https://img.shields.io/badge/PowerShell-7-5391FE?style=flat-square&logo=powershell&logoColor=white)](https://github.com/PowerShell/PowerShell)
 [![Stars](https://img.shields.io/github/stars/ioso71/RunPwsh.macos?style=flat-square)](https://github.com/ioso71/RunPwsh.macos/stargazers)
 
+**Version:** 4.0.3 — see [CHANGELOG.md](CHANGELOG.md) for the version history.
+
 A PowerShell-ISE-like panel for Nextpad++ on macOS. Run the current script or just the selection in one persistent `pwsh` session, inside a real embedded terminal.
 
 ![RunPwsh docked at the bottom of Nextpad++](docs/panel-bottom.png)
