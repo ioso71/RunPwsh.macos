@@ -7,6 +7,8 @@
 @interface FakeTransport : NSObject <RunPwshSessionTransport>
 @property (nonatomic, copy, nullable) void (^onPrompt)(void);
 @property (nonatomic, copy, nullable) void (^onExit)(int32_t exitCode);
+@property (nonatomic, copy, nullable) void (^onBusy)(void);
+@property (nonatomic, copy, nullable) void (^onIdle)(void);
 @property (nonatomic, strong) NSMutableArray<NSString *> *typed;
 @property (nonatomic) int startCount, interruptCount, killCount;
 @property (nonatomic, copy) NSArray<NSString *> *lastArgs;
@@ -24,6 +26,8 @@
 - (void)interrupt { _interruptCount++; }
 - (void)kill { _killCount++; }
 - (void)prompt { if (_onPrompt) _onPrompt(); }
+- (void)busy { if (_onBusy) _onBusy(); }
+- (void)idle { if (_onIdle) _onIdle(); }
 - (void)exitWith:(int32_t)code {
     _insideExit = YES;
     if (_onExit) _onExit(code);
@@ -43,6 +47,10 @@ static RunPwshSession *Make(FakeTransport **out) {
     RunPwshSession *s = [[RunPwshSession alloc] initWithTransport:t];
     *out = t;
     return s;
+}
+
+static NSString *Discarding(NSString *text) {
+    return [[RunPwshSession discardLineSequence] stringByAppendingString:text];
 }
 
 static void testStartPassesInitCommandAndHome(void) {
@@ -290,6 +298,107 @@ static void testInitCommandGivesPredictionAnExplicitGreyColor(void) {
     CHECK([c containsString:@"38;5;238"]);
 }
 
+// ---- 4.1.0: OSC 7710 busy/idle signals ----
+
+static void testInitCommandHooksIdleAndHistory(void) {
+    NSString *c = [RunPwshSession initCommand];
+    CHECK([c containsString:@"PowerShell.OnIdle"]);
+    CHECK([c containsString:@"-SupportEvent"]);
+    CHECK([c containsString:@"7710;idle"]);
+    CHECK([c containsString:@"AddToHistoryHandler"]);
+    CHECK([c containsString:@"7710;busy"]);
+    CHECK([c containsString:@"GetDefaultAddToHistoryOption"]);   // keeps the sensitive-line filter
+}
+
+static void testIdleMakesReadyAndSendsQueuedRun(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"];
+    [s runText:@"Get-Date"];
+    [t idle];
+    CHECK(t.typed.count == 1);
+    CHECK(s.state == RunPwshSessionStateRunning);
+    [t busy]; [t idle];
+    CHECK(s.state == RunPwshSessionStateReady);
+}
+
+// Known problem 1: a script that replaces `prompt` no longer emits OSC 7.
+static void testRedefinedPromptNoLongerStallsQueuedRun(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"]; [t prompt]; [t idle];
+    [s runText:@"function global:prompt { 'MY> ' }"];
+    [t busy];
+    [s runText:@"Get-Date"];
+    CHECK(t.typed.count == 1 && s.hasPending);
+    [t idle];                                  // no prompt signal at all, only idle
+    CHECK(t.typed.count == 2 && [t.typed[1] isEqualToString:Discarding(@"Get-Date\r")]);
+    CHECK(!s.hasPending);
+}
+
+// Known problem 2: a command typed by hand must make a Run wait.
+static void testHandTypedCommandMakesRunWait(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"]; [t prompt]; [t idle];
+    CHECK(s.state == RunPwshSessionStateReady);
+    [t busy];                                  // user pressed Enter on "Start-Sleep 10"
+    CHECK(s.state == RunPwshSessionStateRunning);
+    CHECK([s runText:@"Get-Date"]);
+    CHECK(t.typed.count == 0 && s.hasPending);
+    [t idle];
+    CHECK(t.typed.count == 1 && [t.typed[0] isEqualToString:Discarding(@"Get-Date\r")]);
+}
+
+// Multi-statement Run: pwsh prints a prompt after each statement while the
+// rest still executes; once idle is known, only idle releases the queue.
+static void testPromptIgnoredOnceIdleSeen(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"]; [t prompt]; [t idle];
+    [s runText:@"Start-Sleep 1\nRead-Host 'x'"];
+    [t busy];
+    [s runText:@"queued"];
+    [t prompt];                                // between the two statements
+    CHECK(s.state == RunPwshSessionStateRunning);
+    CHECK(t.typed.count == 1);                 // not typed into Read-Host
+    [t idle];
+    CHECK(t.typed.count == 2);
+}
+
+// Without PSReadLine there is no idle signal: the prompt still works.
+static void testPromptStillWorksWithoutIdleSignal(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"]; [t prompt];
+    [s runText:@"a"]; [s runText:@"b"];
+    [t prompt];
+    CHECK(t.typed.count == 2);
+}
+
+static void testBusyWhileStartingIsIgnored(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"];
+    [t busy];
+    CHECK(s.state == RunPwshSessionStateStarting);
+}
+
+// A restart must forget "idle seen": the new process starts prompt-trusted again.
+static void testRestartResetsIdleSeen(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"]; [t prompt]; [t idle];
+    [s restart];
+    [t idle];                                  // late idle from the dying process
+    CHECK(s.state == RunPwshSessionStateStarting);
+    [t exitWith:143]; [t drain];
+    [t prompt];
+    CHECK(s.state == RunPwshSessionStateReady);
+}
+
+// Half-typed input must not be glued to a Run.
+static void testRunDiscardsHalfTypedLineOnceIdleSeen(void) {
+    FakeTransport *t; RunPwshSession *s = Make(&t);
+    [s startWithExecutable:@"/bin/pwsh"]; [t prompt]; [t idle];
+    [s runText:@"a\nb"];
+    CHECK([t.typed[0] isEqualToString:Discarding(@"a\rb\r")]);   // once per Run, not per line
+    CHECK([[RunPwshSession initCommand] containsString:@"-Chord F12"]);
+}
+
 // ---- RunPwshPreferences: remember whether the panel was open ----
 
 static NSString *TempDir(void) {
@@ -378,6 +487,15 @@ int main(void) {
         testTabsBecomeSpaces();
         testTerminateThenDrainDoesNotRespawn();
         testInitCommandGivesPredictionAnExplicitGreyColor();
+        testInitCommandHooksIdleAndHistory();
+        testIdleMakesReadyAndSendsQueuedRun();
+        testRedefinedPromptNoLongerStallsQueuedRun();
+        testHandTypedCommandMakesRunWait();
+        testPromptIgnoredOnceIdleSeen();
+        testPromptStillWorksWithoutIdleSignal();
+        testBusyWhileStartingIsIgnored();
+        testRestartResetsIdleSeen();
+        testRunDiscardsHalfTypedLineOnceIdleSeen();
         testPrefsDefaultIsClosed();
         testPrefsRoundTrip();
         testPrefsCreatesMissingDirectory();

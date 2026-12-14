@@ -7,6 +7,46 @@ Version scheme: `XX.Y.ZZ` (Major.Minor.Patch)
 - **Y** (Minor): medium updates / new features
 - **XX** (Major): large breaking changes
 
+## [4.1.0] — 2026-12-14
+
+### Changed
+- The session now knows reliably when a command starts and when pwsh is idle
+  again. The init command subscribes to `PowerShell.OnIdle` (fires once each
+  time PSReadLine waits for input, never while a command runs or during
+  `Read-Host`/`Get-Credential`) and sets PSReadLine's `AddToHistoryHandler`
+  (fires for every accepted input line). Both emit a private escape sequence
+  (OSC 7710 `busy`/`idle`) that the Swift bridge picks up through SwiftTerm's
+  `registerOscHandler`. The history handler returns PSReadLine's own default
+  decision, so sensitive lines still stay out of the history file. The
+  `prompt`-based OSC 7 is kept only as a fallback for sessions without
+  PSReadLine.
+
+### Fixed
+- **Homebrew install button:** the plugin ran `brew install --cask
+  powershell`, but that cask no longer exists ("No Cask with this name
+  exists"). It now runs `brew install powershell` (homebrew-core formula,
+  installs to `/opt/homebrew/bin/pwsh`, which the plugin already probes).
+- A script that redefines `prompt` stalled every later Run (it waited forever
+  for a prompt signal that never came; only Stop/Restart helped). Readiness
+  now comes from `PowerShell.OnIdle`, which a custom prompt does not affect.
+- Commands typed by hand into the terminal were invisible to the session: a
+  Run clicked meanwhile was typed into the middle of that command's output or
+  input. A hand-typed command now switches the session to Running (Stop is
+  enabled) and a Run waits until it has finished.
+- A multi-statement Run printed a prompt after each statement, which released
+  a queued Run while the remaining statements were still executing (e.g.
+  typing it into a following `Read-Host`). Once the idle signal is known, a
+  prompt alone no longer counts as ready.
+
+- A Run clicked while a line was half typed (no Enter yet) was appended to
+  that text. Every Run now empties the input line first (a private F12 key
+  handler in the session); the half-typed text is discarded.
+
+### Notes
+- The earlier idea of wrapping `PSConsoleHostReadLine` (it looped endlessly in
+  a test) is dropped; the OnIdle/AddToHistoryHandler pair covers the same need
+  without replacing any PSReadLine function.
+
 ## [4.0.3] — 2026-12-11
 
 ### Fixed

@@ -152,7 +152,7 @@ static NSString *_Nullable RunPwshFirstExisting(NSArray<NSString *> *candidates)
     // capturing it strongly in the completion block below (it would
     // otherwise be deallocated immediately after this method returns).
     [engine launchTaskAtPath:brewPath
-                    arguments:@[@"install", @"--cask", @"powershell"]
+                    arguments:@[@"install", @"powershell"]
                        output:output
                    completion:^(int exitCode) {
         (void)engine; // retained by this block until it runs

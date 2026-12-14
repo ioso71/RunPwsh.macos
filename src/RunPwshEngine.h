@@ -45,7 +45,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)openInteractivePwshInTerminal:(NSString *)pwshPath
                       workingDirectory:(nullable NSString *)workingDirectory;
 
-/// Runs `brew install --cask powershell`, streaming combined stdout/stderr
+/// Runs `brew install powershell` (the homebrew-core formula; the old
+/// `powershell` cask no longer exists), streaming combined stdout/stderr
 /// to `output` (main thread, as text arrives) — plain NSPipe is fine here
 /// since this isn't interactive. `completion` (main thread) is called
 /// exactly once with YES iff the process exited 0.

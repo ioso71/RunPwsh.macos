@@ -13,8 +13,18 @@ typedef NS_ENUM(NSInteger, RunPwshSessionState) {
 /// What the session needs from the terminal. The panel adapts
 /// RunPwshTerminalBridge to this; the tests use a fake.
 @protocol RunPwshSessionTransport <NSObject>
-/// Fired (main thread) each time pwsh prints a prompt.
+/// Fired (main thread) each time pwsh prints a prompt (OSC 7 from our
+/// `prompt` function). Only a fallback readiness signal since 4.1.0: a
+/// script can replace `prompt`, and a prompt also appears between the
+/// statements of one multi-line Run.
 @property (nonatomic, copy, nullable) void (^onPrompt)(void);
+/// Fired (main thread) when PSReadLine accepted an input line, whether a Run
+/// typed it or the user typed it by hand (OSC 7710 "busy", 4.1.0).
+@property (nonatomic, copy, nullable) void (^onBusy)(void);
+/// Fired (main thread) when PSReadLine has been waiting for input for a
+/// moment, i.e. everything typed so far has finished (PowerShell.OnIdle →
+/// OSC 7710 "idle", 4.1.0). Survives a script redefining `prompt`.
+@property (nonatomic, copy, nullable) void (^onIdle)(void);
 /// Fired (main thread) when the process exits.
 @property (nonatomic, copy, nullable) void (^onExit)(int32_t exitCode);
 - (void)startWithExecutable:(NSString *)executable
@@ -40,9 +50,16 @@ typedef NS_ENUM(NSInteger, RunPwshSessionState) {
 - (instancetype)initWithTransport:(id<RunPwshSessionTransport>)transport NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
-/// The -Command argument that overrides `prompt` so that every prompt first
-/// emits OSC 7 (`ESC ] 7 ; file://localhost<cwd> BEL`).
+/// The -Command argument: overrides `prompt` so that every prompt first
+/// emits OSC 7 (`ESC ] 7 ; file://localhost<cwd> BEL`), and (4.1.0) hooks
+/// PSReadLine's AddToHistoryHandler and the PowerShell.OnIdle event to emit
+/// `ESC ] 7710 ; busy BEL` / `ESC ] 7710 ; idle BEL`.
 + (NSString *)initCommand;
+
+/// What a Run types before its text (4.1.0): F12, which initCommand binds to
+/// "empty the input line", so half-typed input is not glued to the command.
+/// Only sent once the session is known to run PSReadLine.
++ (NSString *)discardLineSequence;
 
 /// Starts pwsh in the user's home directory. No-op unless Idle or Ended.
 /// Remembers `executable` so a later -runText: on an Ended session can restart.

@@ -16,6 +16,8 @@
 @property (nonatomic, strong) RunPwshTerminalBridge *bridge;
 @property (nonatomic, copy, nullable) void (^onPrompt)(void);
 @property (nonatomic, copy, nullable) void (^onExit)(int32_t exitCode);
+@property (nonatomic, copy, nullable) void (^onBusy)(void);
+@property (nonatomic, copy, nullable) void (^onIdle)(void);
 - (instancetype)initWithBridge:(RunPwshTerminalBridge *)bridge;
 @end
 
@@ -25,6 +27,8 @@
         _bridge = bridge;
         __weak RunPwshBridgeTransport *weakSelf = self;
         bridge.onPrompt = ^{ if (weakSelf.onPrompt) weakSelf.onPrompt(); };
+        bridge.onBusy = ^{ if (weakSelf.onBusy) weakSelf.onBusy(); };
+        bridge.onIdle = ^{ if (weakSelf.onIdle) weakSelf.onIdle(); };
         bridge.onProcessExited = ^(int32_t code) { if (weakSelf.onExit) weakSelf.onExit(code); };
     }
     return self;

@@ -7,7 +7,7 @@
 [![PowerShell 7](https://img.shields.io/badge/PowerShell-7-5391FE?style=flat-square&logo=powershell&logoColor=white)](https://github.com/PowerShell/PowerShell)
 [![Stars](https://img.shields.io/github/stars/ioso71/RunPwsh.macos?style=flat-square)](https://github.com/ioso71/RunPwsh.macos/stargazers)
 
-**Version:** 4.0.3 — see [CHANGELOG.md](CHANGELOG.md) for the version history.
+**Version:** 4.1.0 — see [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 A PowerShell-ISE-like panel for Nextpad++ on macOS. Run the current script or just the selection in one persistent `pwsh` session, inside a real embedded terminal.
 
@@ -78,11 +78,19 @@ The embedded terminal hosts one **persistent** interactive
 `PS <path>>` prompt are there and you can type right away. `$variables` and
 functions defined by one run are still there for the next.
 
-How "ready" is detected: the session starts `pwsh` with a `prompt` override
-that emits an OSC 7 sequence before every prompt. The terminal reports it to
-the plugin, which then knows `pwsh` is at a prompt. Runs requested earlier
+How "ready" is detected (since v4.1.0): the session subscribes to
+PowerShell's `OnIdle` event and sets PSReadLine's `AddToHistoryHandler`.
+Both write an invisible escape sequence (OSC 7710 `idle` / `busy`) that the
+terminal reports to the plugin, so it knows when a command starts — also one
+you typed by hand — and when `pwsh` is waiting for input again. This keeps
+working when a script replaces the `prompt` function. Runs requested earlier
 (while `pwsh` is still starting, or while another command is running) wait in
-a single queue slot and are sent at the next prompt; there are no timers.
+a single queue slot and are sent once `pwsh` is idle; there are no timers.
+Without PSReadLine, the OSC 7 sequence from the session's own `prompt`
+function serves as a fallback.
+
+A Run first empties the input line: anything typed but not yet confirmed with
+Enter is discarded. The session binds F12 to this.
 
 - **Run Script** (green play button): saves the current file (if the buffer
   is untitled, the host's Save dialog appears first), then dot-sources it
@@ -109,7 +117,8 @@ a single queue slot and are sent at the next prompt; there are no timers.
   Assign F5 / F8 (or any key) yourself under **Edit → Shortcut Mapper… →
   Plugins**.
 - If no `pwsh` binary can be found, a banner appears with an **Install via
-  Homebrew** button (runs `brew install --cask powershell`). If Homebrew is
+  Homebrew** button (runs `brew install powershell`, which also pulls in
+  Homebrew's `dotnet`). If Homebrew is
   missing too, the banner points to <https://brew.sh>.
 - **The console is a real, typeable terminal:** click into it and type
   directly — arrow-key history, tab completion and masked prompts

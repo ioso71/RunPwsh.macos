@@ -55,6 +55,18 @@ public class RunPwshTerminalBridge: NSObject {
     /// Called (main thread) each time pwsh prints a prompt (OSC 7).
     @objc public var onPrompt: (() -> Void)?
 
+    /// Called (main thread) for `ESC ] 7710 ; busy BEL`: PSReadLine accepted
+    /// an input line (typed by a Run or by hand). See RunPwshSession.initCommand.
+    @objc public var onBusy: (() -> Void)?
+
+    /// Called (main thread) for `ESC ] 7710 ; idle BEL`: PSReadLine is waiting
+    /// for input (PowerShell.OnIdle). See RunPwshSession.initCommand.
+    @objc public var onIdle: (() -> Void)?
+
+    /// Private OSC code for RunPwsh's own session signals. Not assigned by
+    /// xterm or SwiftTerm; any other terminal simply ignores it.
+    private static let sessionSignalOsc = 7710
+
     private var clickMonitor: Any?
 
     /// Gives the terminal keyboard focus.
@@ -77,6 +89,20 @@ public class RunPwshTerminalBridge: NSObject {
         super.init()
         bridge.owner = self
         tv.processDelegate = bridge
+        // Session signals (4.1.0). The parser runs where SwiftTerm feeds the
+        // pty output, which is the main queue; re-dispatch only if not.
+        tv.getTerminal().registerOscHandler(code: Self.sessionSignalOsc) { [weak self] data in
+            let signal = String(decoding: data, as: UTF8.self)
+            let deliver = {
+                guard let self = self else { return }
+                switch signal {
+                case "busy": self.onBusy?()
+                case "idle": self.onIdle?()
+                default: break
+                }
+            }
+            if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+        }
         // SwiftTerm 1.2.0 never makes the view first responder on click, and
         // LocalProcessTerminalView is not `open`, so it cannot be subclassed.
         // A local monitor gives it focus when the click lands on it.
